@@ -158,7 +158,7 @@ export default function Dashboard() {
   ];
 
   const greeting = data.greeting || "Good Morning";
-  const firstName = user?.firstName || "Priya";
+  const firstName = user?.firstName || "";
 
   return (
     <div className="min-h-full bg-[#F8FAFC] px-4 py-6 md:px-8 md:py-8">
