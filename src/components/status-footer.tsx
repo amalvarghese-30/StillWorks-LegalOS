@@ -1,32 +1,37 @@
-import { Radio, Wifi, WifiOff, RotateCw } from "lucide-react";
+import { Radio, Wifi, WifiOff, RotateCw, CheckCircle2 } from "lucide-react";
 import { useRole } from "../lib/rbac";
 import { useOnlineCount, useServerTime } from "../lib/presence";
 import { useRealtime } from "../lib/realtime";
 import { ModeSwitcher } from "./mode-switcher";
 
-type Service = { key: string; label: string; status: "ok" | "degraded" | "down" };
-
-const SERVICES: Service[] = [
-  { key: "mongo", label: "MongoDB", status: "ok" },
-  { key: "redis", label: "Redis", status: "ok" },
-  { key: "socket", label: "Socket.IO", status: "ok" },
-  { key: "smtp", label: "SMTP", status: "ok" },
-  { key: "nas", label: "NAS", status: "degraded" },
-  { key: "api", label: "API", status: "ok" },
-  { key: "auth", label: "Auth", status: "ok" },
-];
-
-const dot: Record<Service["status"], string> = {
-  ok: "bg-success",
-  degraded: "bg-warning",
-  down: "bg-destructive",
-};
+// Developer mode toggle (hidden behind double-click)
+const DEV_MODE_KEY = "sw.dev.mode";
 
 export function StatusFooter() {
   const { role } = useRole();
   const online = useOnlineCount();
   const now = useServerTime();
   const rt = useRealtime();
+  const [devMode, setDevMode] = useState(false);
+
+  // Double-click to toggle developer mode
+  const handleDoubleClick = useCallback(() => {
+    setDevMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(DEV_MODE_KEY, String(next));
+      } catch { }
+      return next;
+    });
+  }, []);
+
+  // Load dev mode preference
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(DEV_MODE_KEY);
+      if (saved === "true") setDevMode(true);
+    } catch { }
+  }, []);
 
   const stateTone =
     rt.state === "connected"
@@ -36,6 +41,7 @@ export function StatusFooter() {
         : rt.state === "disconnected"
           ? "text-destructive"
           : "text-warning";
+
   const StateIcon =
     rt.state === "connected"
       ? Wifi
@@ -44,53 +50,68 @@ export function StatusFooter() {
         : RotateCw;
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-[11px] text-muted-foreground">
-      <div className="flex items-center gap-2.5 overflow-x-auto">
-        {SERVICES.map((s) => (
-          <span
-            key={s.key}
-            className="inline-flex items-center gap-1.5"
-            title={`${s.label} · ${s.status}`}
-          >
-            <span className={`h-1.5 w-1.5 rounded-full ${dot[s.status]}`} />
-            <span className="font-medium text-foreground/80">{s.label}</span>
+    <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-border bg-surface px-4 text-[12px] text-muted-foreground">
+      {/* System Status - Clean, Client-Friendly */}
+      <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5">
+          <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+          <span className="font-medium text-success">All Systems Operational</span>
+        </div>
+        <span className="h-4 w-px bg-border" />
+        <span className={`flex items-center gap-1.5 ${stateTone}`}>
+          <StateIcon
+            className={`h-3 w-3 ${rt.state === "reconnecting" || rt.state === "connecting" ? "animate-spin" : ""}`}
+          />
+          <span className="font-medium capitalize">
+            {rt.state === "connected" ? "Realtime Active" : rt.state}
           </span>
-        ))}
+        </span>
+        <span className="h-4 w-px bg-border" />
+        <span className="flex items-center gap-1">
+          <Radio className="h-3 w-3 text-success" />
+          <span className="text-success">{online} online</span>
+        </span>
       </div>
-      <span className="mx-2 h-3 w-px bg-border" />
+
+      <span className="mx-2 h-4 w-px bg-border" />
+
+      {/* Developer Mode - Hidden by default */}
       <span
-        className={`inline-flex items-center gap-1 ${stateTone}`}
-        title={`Socket.IO ${rt.state} · ${rt.region} · ${rt.socketId}`}
+        className="flex items-center gap-3 cursor-default"
+        onDoubleClick={handleDoubleClick}
+        title="Double-click to toggle developer mode"
       >
-        <StateIcon
-          className={`h-3 w-3 ${rt.state === "reconnecting" || rt.state === "connecting" ? "animate-spin" : ""}`}
-        />
-        <span className="font-medium capitalize">{rt.state}</span>
-        <span className="ml-1 hidden font-mono tabular-nums text-muted-foreground md:inline">
-          {rt.latencyMs}ms
-        </span>
-        <span className="ml-1 hidden text-muted-foreground lg:inline">· {rt.region}</span>
-      </span>
-      <span className="hidden items-center gap-1 text-success xl:inline-flex">
-        <Radio className="h-3 w-3" /> Realtime
-      </span>
-      <span className="ml-auto flex items-center gap-3">
         <ModeSwitcher />
-        <span>
-          Priya Sharma · <span className="text-foreground">{role.name}</span>
+        <span className="text-muted-foreground">
+          {role.short} · <span className="text-foreground">{role.name}</span>
         </span>
-        <span className="hidden md:inline">
-          env <span className="font-mono text-foreground">prod</span>
-        </span>
-        <span className="hidden md:inline">
-          v<span className="font-mono text-foreground">3.4.0</span> · build{" "}
-          <span className="font-mono text-foreground">#2140</span>
-        </span>
-        <span className="hidden lg:inline">{online} online</span>
+        {devMode && (
+          <span className="text-[10px] font-mono text-primary/60">
+            dev · {rt.region} · {rt.latencyMs}ms
+          </span>
+        )}
         <span className="font-mono text-foreground tabular-nums">
           {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
         </span>
       </span>
+
+      {/* Developer Services - Only visible in dev mode */}
+      {devMode && (
+        <>
+          <span className="mx-2 h-4 w-px bg-border" />
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+            {["MongoDB", "Redis", "Socket.IO", "SMTP", "API", "Auth"].map((service) => (
+              <span key={service} className="flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                {service}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
     </footer>
   );
 }
+
+// Add useState import at top
+import { useState, useEffect, useCallback } from "react";

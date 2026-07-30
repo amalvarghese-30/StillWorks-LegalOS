@@ -1,14 +1,17 @@
 // src/routes/calendar.tsx
 import { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Loader2, Calendar as CalendarIcon, List, LayoutGrid, Sun } from 'lucide-react';
 import { Badge, Btn, PageHeader, Tabs } from '@/components/page';
 import { useCalendar } from '@/hooks/useCalendar';
 import { useRole } from '@/lib/rbac';
 import { EventDialog } from '@/components/calendar/EventDialog';
-import { CalendarToolbar } from '@/components/calendar/CalendarToolbar';
 import { WeekGrid } from '@/components/calendar/WeekGrid';
 import { DayGrid } from '@/components/calendar/DayGrid';
 import { Skeleton, EmptyState } from '@/components/enterprise';
+import { pushToast } from '@/components/enterprise';
+import { AlertTriangle, Clock, MapPin, Briefcase } from 'lucide-react';
+
+type CalendarViewType = 'day' | 'week' | 'month' | 'agenda';
 
 export default function CalendarView() {
   const { can } = useRole();
@@ -17,7 +20,7 @@ export default function CalendarView() {
     visibleEvents,
     loading,
     error,
-    view,
+    view: currentView,
     setView,
     currentDate,
     setCurrentDate,
@@ -103,6 +106,13 @@ export default function CalendarView() {
     await resizeEvent(eventId, newEnd);
   };
 
+  const views: { key: CalendarViewType; label: string; icon: any }[] = [
+    { key: 'day', label: 'Day', icon: Sun },
+    { key: 'week', label: 'Week', icon: LayoutGrid },
+    { key: 'month', label: 'Month', icon: CalendarIcon },
+    { key: 'agenda', label: 'Agenda', icon: List },
+  ];
+
   // Render loading state
   if (loading) {
     return <CalendarSkeleton />;
@@ -122,37 +132,77 @@ export default function CalendarView() {
     );
   }
 
+  // Get date range display
+  const getDateRange = () => {
+    switch (currentView) {
+      case 'day':
+        return currentDate.toLocaleDateString('en-US', {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        });
+      case 'week': {
+        const start = new Date(currentDate);
+        const day = start.getDay();
+        const diff = start.getDate() - day + (day === 0 ? -6 : 1);
+        start.setDate(diff);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 6);
+        return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      }
+      case 'month':
+        return currentDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      case 'agenda':
+        const end = new Date(currentDate);
+        end.setDate(end.getDate() + 30);
+        return `${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      default:
+        return '';
+    }
+  };
+
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-[#F8FAFC]">
       <PageHeader
         breadcrumbs={[{ label: 'Workspace' }, { label: 'Calendar' }]}
         title="Calendar"
-        description={`${events.length} events · ${view} view`}
+        description={`${visibleEvents.length} events · ${currentView} view`}
         actions={
-          <>
-            <div className="flex h-8 items-center rounded-md border border-border bg-surface">
-              <button
-                onClick={() => navigate('prev')}
-                className="flex h-full items-center px-2 text-muted-foreground hover:text-foreground"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
-                onClick={goToToday}
-                className="h-full px-2 text-[12px] font-medium hover:bg-accent"
-              >
-                Today
-              </button>
-              <button
-                onClick={() => navigate('next')}
-                className="flex h-full items-center px-2 text-muted-foreground hover:text-foreground"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex rounded-md border border-border bg-surface p-0.5">
+              {views.map((v) => (
+                <button
+                  key={v.key}
+                  onClick={() => setView(v.key)}
+                  className={`flex items-center gap-1 px-3 py-1.5 text-[12px] font-medium rounded transition-colors ${currentView === v.key
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                  <v.icon className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{v.label}</span>
+                </button>
+              ))}
             </div>
+            <div className="flex items-center gap-1">
+              <Btn variant="ghost" size="sm" onClick={() => navigate('prev')}>
+                <ChevronLeft className="h-4 w-4" />
+              </Btn>
+              <Btn variant="outline" size="sm" onClick={goToToday}>
+                Today
+              </Btn>
+              <Btn variant="ghost" size="sm" onClick={() => navigate('next')}>
+                <ChevronRight className="h-4 w-4" />
+              </Btn>
+            </div>
+            <span className="text-[14px] font-semibold min-w-[180px] text-center">
+              {getDateRange()}
+            </span>
             {can('calendar.create') && (
               <Btn
                 variant="primary"
+                size="sm"
                 onClick={() => {
                   setSelectedSlot(new Date());
                   setEditingEvent(null);
@@ -160,75 +210,51 @@ export default function CalendarView() {
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                New event
+                New Event
               </Btn>
             )}
-          </>
-        }
-        tabs={
-          <Tabs
-            active={view}
-            onTabChange={(key) => setView(key as any)}
-            items={[
-              { key: 'day', label: 'Day', count: events.filter(e => new Date(e.start).toDateString() === new Date().toDateString()).length },
-              { key: 'week', label: 'Week' },
-              { key: 'month', label: 'Month' },
-              { key: 'agenda', label: 'Agenda' },
-            ]}
-          />
+          </div>
         }
       />
 
-      {/* Calendar Toolbar */}
-      <CalendarToolbar
-        view={view}
-        onViewChange={setView}
-        currentDate={currentDate}
-        onNavigate={navigate}
-        onGoToToday={goToToday}
-        onNewEvent={() => {
-          setSelectedSlot(new Date());
-          setEditingEvent(null);
-          setDialogOpen(true);
-        }}
-      />
-
-      {/* Calendar Body */}
-      <div className="min-h-0 flex-1 overflow-hidden p-4">
-        {view === 'week' && (
-          <WeekGrid
-            currentDate={currentDate}
-            events={visibleEvents}
-            onEventClick={handleEventClick}
-            onSlotClick={handleSlotClick}
-            onEventDrop={handleEventDrop}
-            onEventResize={handleEventResize}
-          />
-        )}
-        {view === 'day' && (
-          <DayGrid
-            currentDate={currentDate}
-            events={visibleEvents}
-            onEventClick={handleEventClick}
-            onSlotClick={handleSlotClick}
-            onEventDrop={handleEventDrop}
-            onEventResize={handleEventResize}
-          />
-        )}
-        {view === 'month' && (
-          <MonthView
-            currentDate={currentDate}
-            events={visibleEvents}
-            onEventClick={handleEventClick}
-            onSlotClick={handleSlotClick}
-          />
-        )}
-        {view === 'agenda' && (
-          <AgendaView
-            events={visibleEvents}
-            onEventClick={handleEventClick}
-          />
-        )}
+      {/* Calendar Grid */}
+      <div className="min-h-0 flex-1 overflow-hidden p-6">
+        <div className="h-full rounded-xl border border-border bg-white shadow-sm overflow-hidden">
+          {currentView === 'week' && (
+            <WeekGrid
+              currentDate={currentDate}
+              events={visibleEvents}
+              onEventClick={handleEventClick}
+              onSlotClick={handleSlotClick}
+              onEventDrop={handleEventDrop}
+              onEventResize={handleEventResize}
+            />
+          )}
+          {currentView === 'day' && (
+            <DayGrid
+              currentDate={currentDate}
+              events={visibleEvents}
+              onEventClick={handleEventClick}
+              onSlotClick={handleSlotClick}
+              onEventDrop={handleEventDrop}
+              onEventResize={handleEventResize}
+            />
+          )}
+          {currentView === 'month' && (
+            <MonthView
+              currentDate={currentDate}
+              events={visibleEvents}
+              onEventClick={handleEventClick}
+              onSlotClick={handleSlotClick}
+            />
+          )}
+          {currentView === 'agenda' && (
+            <AgendaView
+              events={visibleEvents}
+              onEventClick={handleEventClick}
+            />
+          )}
+        </div>
       </div>
 
       {/* Event Dialog */}
@@ -249,7 +275,7 @@ export default function CalendarView() {
   );
 }
 
-// Month View
+// Month View Component
 function MonthView({
   currentDate,
   events,
@@ -265,21 +291,13 @@ function MonthView({
   const month = currentDate.getMonth();
 
   const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const daysInMonth = lastDay.getDate();
-  const startOffset = firstDay.getDay(); // 0 = Sunday
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startOffset = firstDay.getDay();
 
   const days = [];
-  for (let i = 0; i < startOffset; i++) {
-    days.push(null);
-  }
-  for (let i = 1; i <= daysInMonth; i++) {
-    days.push(new Date(year, month, i));
-  }
-  const remaining = (7 - (days.length % 7)) % 7;
-  for (let i = 0; i < remaining; i++) {
-    days.push(null);
-  }
+  for (let i = 0; i < startOffset; i++) days.push(null);
+  for (let i = 1; i <= daysInMonth; i++) days.push(new Date(year, month, i));
+  while (days.length % 7 !== 0) days.push(null);
 
   const getEventsForDate = (date: Date | null) => {
     if (!date) return [];
@@ -300,32 +318,37 @@ function MonthView({
   };
 
   return (
-    <div className="grid grid-cols-7 gap-1 h-full">
+    <div className="grid grid-cols-7 gap-px bg-border h-full">
       {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-        <div key={day} className="text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground py-2">
+        <div key={day} className="bg-surface-2/40 py-2 text-center text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
           {day}
         </div>
       ))}
       {days.map((date, i) => {
         const dayEvents = getEventsForDate(date);
+        const isCurrentDay = date && isToday(date);
         return (
           <div
             key={i}
-            className={`min-h-[80px] rounded-lg border border-border p-1 cursor-pointer hover:bg-surface-2/40 transition-colors ${date && isToday(date) ? 'bg-primary/5 border-primary/30' : 'bg-background'
-              }`}
+            className={`min-h-[100px] bg-white p-1.5 cursor-pointer hover:bg-surface-2/40 transition-colors ${isCurrentDay ? 'bg-primary/5' : ''
+              } ${!date ? 'opacity-30' : ''}`}
             onClick={() => date && onSlotClick(date)}
           >
             {date && (
               <>
-                <div className="text-[11px] font-semibold text-muted-foreground">
+                <div className={`text-[13px] font-semibold ${isCurrentDay ? 'text-primary' : 'text-foreground'}`}>
                   {date.getDate()}
                 </div>
-                <div className="mt-0.5 space-y-0.5">
-                  {dayEvents.slice(0, 3).map((event) => (
+                <div className="mt-1 space-y-0.5">
+                  {dayEvents.slice(0, 4).map((event) => (
                     <div
                       key={event.id}
-                      className="truncate rounded px-1 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80"
-                      style={{ backgroundColor: event.color || '#2563eb' + '30', color: event.color || '#2563eb' }}
+                      className="truncate rounded px-1.5 py-0.5 text-[11px] font-medium cursor-pointer hover:opacity-80"
+                      style={{
+                        backgroundColor: (event.color || '#2563eb') + '25',
+                        color: event.color || '#2563eb',
+                        borderLeft: `3px solid ${event.color || '#2563eb'}`
+                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         onEventClick(event);
@@ -334,9 +357,9 @@ function MonthView({
                       {event.title}
                     </div>
                   ))}
-                  {dayEvents.length > 3 && (
+                  {dayEvents.length > 4 && (
                     <div className="text-[10px] text-muted-foreground text-center">
-                      +{dayEvents.length - 3} more
+                      +{dayEvents.length - 4} more
                     </div>
                   )}
                 </div>
@@ -349,7 +372,7 @@ function MonthView({
   );
 }
 
-// Agenda View
+// Agenda View Component
 function AgendaView({
   events,
   onEventClick,
@@ -360,36 +383,41 @@ function AgendaView({
   if (events.length === 0) {
     return (
       <div className="flex h-full items-center justify-center">
-        <div className="text-center text-muted-foreground">
-          <div className="text-[14px] font-medium">No events in the next 30 days</div>
-          <div className="text-[12px]">Create your first event to get started</div>
+        <div className="text-center">
+          <CalendarIcon className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-30" />
+          <div className="text-[15px] font-medium text-muted-foreground">No events in the next 30 days</div>
+          <div className="text-[13px] text-muted-foreground">Create your first event to get started</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="divide-y divide-border">
       {events.map((event) => {
         const start = new Date(event.start);
         const end = new Date(event.end);
         return (
           <div
             key={event.id}
-            className="flex items-start gap-3 rounded-lg border border-border bg-surface p-3 cursor-pointer hover:border-primary/30 transition-all"
+            className="flex items-start gap-4 p-4 hover:bg-surface-2/40 cursor-pointer transition-colors"
             onClick={() => onEventClick(event)}
           >
             <div className="w-20 shrink-0 text-center">
               <div className="text-[11px] font-semibold uppercase text-muted-foreground">
                 {start.toLocaleDateString('en-US', { month: 'short' })}
               </div>
-              <div className="text-[18px] font-bold">{start.getDate()}</div>
+              <div className="text-[20px] font-bold">{start.getDate()}</div>
             </div>
             <div className="w-1 shrink-0 rounded-full" style={{ backgroundColor: event.color || '#2563eb' }} />
             <div className="min-w-0 flex-1">
-              <div className="text-[14px] font-semibold">{event.title}</div>
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
-                <span>
+              <div className="flex items-center gap-2">
+                <span className="text-[15px] font-semibold">{event.title}</span>
+                <Badge tone={event.status as any}>{event.status}</Badge>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5" />
                   {event.allDay ? 'All day' : (
                     <>
                       {start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -398,14 +426,23 @@ function AgendaView({
                     </>
                   )}
                 </span>
-                {event.location && <span>· {event.location}</span>}
-                {event.matterId && <span>· Matter: {event.matterId}</span>}
+                {event.location && (
+                  <span className="flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {event.location}
+                  </span>
+                )}
+                {event.matterId && (
+                  <span className="flex items-center gap-1">
+                    <Briefcase className="h-3.5 w-3.5" />
+                    Matter: {event.matterId}
+                  </span>
+                )}
               </div>
               {event.notes && (
-                <p className="mt-1 text-[12.5px] text-muted-foreground line-clamp-2">{event.notes}</p>
+                <p className="mt-1 text-[13px] text-muted-foreground line-clamp-2">{event.notes}</p>
               )}
             </div>
-            <Badge tone={event.status as any}>{event.status}</Badge>
           </div>
         );
       })}
@@ -416,25 +453,21 @@ function AgendaView({
 // Calendar Skeleton
 function CalendarSkeleton() {
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-[#F8FAFC]">
       <div className="border-b border-border bg-background p-4">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="mt-2 h-4 w-64" />
       </div>
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-background px-4">
-        <Skeleton className="h-7 w-48 rounded-md" />
-      </div>
-      <div className="flex-1 p-4">
-        <div className="grid grid-cols-7 gap-1 h-full">
-          {Array.from({ length: 35 }).map((_, i) => (
-            <Skeleton key={i} className="min-h-[80px] rounded-lg" />
-          ))}
+      <div className="flex-1 p-6">
+        <div className="h-full rounded-xl border border-border bg-white">
+          <div className="grid grid-cols-7 gap-px bg-border h-full p-4">
+            {Array.from({ length: 35 }).map((_, i) => (
+              <Skeleton key={i} className="min-h-[100px] rounded" />
+            ))}
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-// Add to imports at top
-import { AlertTriangle } from 'lucide-react';
-import { pushToast } from '@/components/enterprise';

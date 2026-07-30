@@ -2,7 +2,7 @@
 import { type RouteObject } from "react-router-dom";
 import { lazy } from "react";
 import EditClientPage from "./routes/clients.$id.edit";
-
+import AdminDashboard from "./routes/admin-dashboard";
 // Route components are lazy-loaded for code-splitting.
 // Each route file exports default a page component.
 
@@ -64,6 +64,8 @@ export const routes: RouteObject[] = [
   { index: true, Component: Dashboard },
   { path: "activity", Component: ActivityPage },
   { path: "administration", Component: AdministrationPage },
+  { path: "admin-dashboard", Component: AdminDashboard },
+  { path: "admin-dashboard/*", Component: AdminDashboard },
   // [FUTURE] { path: "ai", Component: AIPage },
   { path: "approvals", Component: ApprovalsPage },
   { path: "audit", Component: AuditPage },

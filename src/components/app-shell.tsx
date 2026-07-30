@@ -488,9 +488,10 @@ function TopBar({ onPalette, onShortcuts }: { onPalette: () => void; onShortcuts
 
   return (
     <header className="relative flex h-13 shrink-0 items-center gap-2.5 border-b border-border bg-white px-3 sm:px-4">
+      {/* Larger Search Bar - Updated */}
       <button
         onClick={onPalette}
-        className="group flex h-10 w-full max-w-[520px] min-w-0 items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 text-[14px] text-muted-foreground transition-all hover:border-border-strong hover:bg-white focus-within:border-primary/40"
+        className="group flex h-12 w-full max-w-[560px] min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-4 text-[14px] text-muted-foreground transition-all hover:border-border-strong hover:bg-white focus-within:border-primary/40"
       >
         <Search className="h-4 w-4 shrink-0" />
         <span className="truncate max-sm:hidden">Search cases, clients, people, documents…</span>

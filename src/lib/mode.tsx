@@ -22,27 +22,37 @@ const ORDER: ProductivityMode[] = ["default", "compact", "focus", "zen"];
 
 export function ModeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ProductivityMode>("default");
+
   useEffect(() => {
     try {
       const s = localStorage.getItem(KEY) as ProductivityMode | null;
       if (s && ORDER.includes(s)) setModeState(s);
-    } catch {}
+    } catch { }
   }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(KEY, mode);
-    } catch {}
+    } catch { }
     if (typeof document !== "undefined") {
       const root = document.documentElement;
       ORDER.forEach((m) => root.classList.remove(`mode-${m}`));
       root.classList.add(`mode-${mode}`);
     }
   }, [mode]);
-  const setMode = useCallback((m: ProductivityMode) => setModeState(m), []);
-  const cycle = useCallback(
-    () => setModeState((m) => ORDER[(ORDER.indexOf(m) + 1) % ORDER.length]!),
-    [],
-  );
+
+  const setMode = useCallback((m: ProductivityMode) => {
+    setModeState(m);
+  }, []);
+
+  const cycle = useCallback(() => {
+    setModeState((m) => {
+      const currentIndex = ORDER.indexOf(m);
+      const nextIndex = (currentIndex + 1) % ORDER.length;
+      return ORDER[nextIndex]!;
+    });
+  }, []);
+
   const value = useMemo(() => ({ mode, setMode, cycle }), [mode, setMode, cycle]);
   return <ModeCtx.Provider value={value}>{children}</ModeCtx.Provider>;
 }

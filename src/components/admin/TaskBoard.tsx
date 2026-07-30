@@ -1,7 +1,7 @@
 // src/components/admin/TaskBoard.tsx
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { DragDropContext, Droppable, Draggable } from "react-beautiful-dnd";
+import { DragDropContext, Droppable, Draggable } from ""@hello-pangea / dnd"";
 import { Avatar, Badge } from "@/components/page";
 import type { Task } from "@/lib/adminData";
 
